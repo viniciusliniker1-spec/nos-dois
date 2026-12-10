@@ -109,3 +109,15 @@ Decisões onde o plano era omisso (ajuste em `config.ts`/`engine.ts` se quiser o
 1. Rode `supabase/schema.sql` no SQL Editor do projeto e ligue *Allow anonymous sign-ins* em Authentication → Sign In / Providers.
 2. Crie `.env.local` com `VITE_SUPABASE_URL` (sem `/rest/v1/`) e `VITE_SUPABASE_ANON_KEY` (a chave **publishable**, nunca a secret).
 3. `npm run build && npx vite preview --port 4174`, depois `BASE_URL=http://localhost:4174/ npm run e2e:live`: dois navegadores separados jogam uma partida inteira contra o banco real.
+
+## Bolão da Vida
+
+Previsões semanais com grau de certeza (`src/games/bolao/`). Semana de segunda a domingo, fuso do casal.
+
+- Segunda a quarta (até 23h59): cada um propõe 3 previsões. Com as 6 prontas, os dois respondem todas (vai/não vai + certeza de 50 a 99%), em segredo (`secrets`, revelam quando os dois enviam ou na quarta 23h59).
+- Sábado 18h a domingo 23h59: cada um marca "aconteceu / não aconteceu"; os dois precisam concordar, senão a previsão é anulada e vira "Polêmica".
+- Pontos: `round(10 * (1 - 4 * (1 - q)^2), 1)`, com `q` = probabilidade dada ao que aconteceu (50% = 0; 60% certo = 3,6; 99% certo = 10; 99% errado = -29,2). Quem soma mais na semana leva +10 Carinhos e os dois levam +3 por participar (nunca negativo). Cada semana vira uma partida no Placar.
+- Liquidação preguiçosa e idempotente (ids `bolao:<semana>:<membro>:participacao|vencedor`, partida `bolao:<semana>`): quem abrir o app depois do domingo fecha a conta.
+- Profeta do Mês (soma dos pontos das semanas do mês, pela quinta-feira da semana), gráfico de calibração (SVG próprio, faixas 50–59 a 90–99 contra % de acerto, diagonal ideal, tabela alternativa) e Diário filtrável.
+- Estado em `game_state('bolao', '<AAAA-Www>')`; respostas em `secrets('bolao', '<AAAA-Www>')`.
+- Testes: `npx vitest run src/games/bolao` (engine) e `BASE_URL=http://localhost:5203/ node e2e/bolao.mjs` (duas abas, relógio simulado por duas semanas e a virada do mês). Screenshots em `screenshots/bolao/`.
