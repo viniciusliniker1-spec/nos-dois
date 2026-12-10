@@ -1,0 +1,99 @@
+# Nós Dois
+
+PWA de jogos para casal (ou qualquer dupla), cada pessoa no seu celular. Esta entrega traz a **plataforma comum (Fase 0)** e o jogo **Dois Narradores (Fase 1)**. Plano completo em [`PLANO.md`](PLANO.md).
+
+Stack: Vite + React 18 + TypeScript + Tailwind + `vite-plugin-pwa`, rotas com `HashRouter` (funciona em qualquer host estático).
+
+## Rodar (modo demo, sem conta nenhuma)
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+No **modo demo** os dados ficam em `localStorage` e a comunicação entre aparelhos usa `BroadcastChannel`. Para simular dois celulares, abra **duas abas do mesmo navegador** no mesmo endereço: numa crie o casal, na outra entre com o código. Um selo "modo demo" aparece no app.
+
+Limitações do demo: a identidade de cada "celular" fica em `sessionStorage` (por aba), então fechar a aba e abrir outra cria uma pessoa nova. Duas janelas anônimas separadas não compartilham dados.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | servidor de desenvolvimento |
+| `npm run build` | checa tipos (`tsc`) e gera `dist/` com o service worker |
+| `npm run preview` | serve `dist/` em `http://localhost:4173` |
+| `npm run test` | testes Vitest do `engine.ts` (26 testes) |
+| `npm run icons` | regenera os ícones PNG a partir de `public/icon.svg` |
+| `npm run e2e` | E2E com Playwright (precisa do `preview` rodando) |
+| `npm run shots` | gera screenshots 390x844 @2x em `screenshots/` (precisa do `preview`) |
+
+E2E completo:
+
+```bash
+npm run build && (npm run preview &) && npm run e2e && npm run shots
+node e2e/pwa.mjs     # instalabilidade do PWA via CDP
+```
+
+O E2E usa Chromium já instalado (não roda `playwright install`).
+
+## Ligar o Supabase (produção)
+
+1. Crie um projeto em supabase.com.
+2. **Authentication > Providers**: habilite **Anonymous Sign-Ins**.
+3. **SQL Editor**: cole e rode `supabase/schema.sql` (tabelas, funções `create_couple`/`join_couple`/`leave_couple`, RLS por casal e Realtime em `members`, `wallet_tx`, `narr_sessions`).
+4. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings > API).
+5. `npm run build`. Com as duas variáveis presentes o app usa o `SupabaseAdapter` e o selo de demo some.
+
+> O `SupabaseAdapter` e o `schema.sql` estão completos mas **ainda não foram testados contra um projeto real**. Rode o roteiro do E2E manualmente em dois celulares antes de confiar.
+
+Concorrência no estado ao vivo: `updateSession` faz compare-and-swap pela coluna `rev` de `narr_sessions` (com repetição). Só o dono do turno avança o turno, o resto são ações validadas pelo motor puro.
+
+## Publicar
+
+`npm run build` gera uma pasta estática `dist/` (`base: './'`, rotas por hash). Suba em Netlify, Vercel, Cloudflare Pages, GitHub Pages ou qualquer servidor estático com HTTPS (necessário para PWA, microfone e notificações). As variáveis `VITE_*` são embutidas no build.
+
+## Estrutura
+
+```
+src/sync/            types.ts (interface SyncAdapter), LocalAdapter, SupabaseAdapter, index (escolha automática)
+src/platform/        store, pages (Welcome, Lobby, Home, Score, Album, Settings), components
+src/games/narradores config.ts (constantes), content.ts (textos), engine.ts (lógica pura), Narradores.tsx (UI)
+src/games/registry.ts  os 6 jogos (1 ativo, 5 em breve)
+src/lib/             speech.ts, timer.ts, notify.ts
+supabase/schema.sql
+e2e/                 run.mjs (E2E), screenshots.mjs, pwa.mjs, helpers.mjs
+```
+
+Novos jogos seguem o padrão do Dois Narradores: `engine.ts` puro (estado + ação -> novo estado), UI separada, estado ao vivo via `subscribeSession` / `updateSession` (acrescente o jogo em `SESSION_TABLE` e uma tabela no schema).
+
+## Regras do Dois Narradores (como implementadas)
+
+- Cada um recebe um objetivo secreto (diferentes) e veem o mesmo ponto de partida. O objetivo só aparece enquanto o dedo está pressionado.
+- Turnos alternados de 20 s; fala (Web Speech `pt-BR`) ou digitação; pode corrigir antes de "Passar a vez". Ao zerar, o que foi transcrito é aceito (frase vazia vira "…").
+- **Acusar**: quem não está falando. O tempo fica parado enquanto a lista está aberta. 4 opções (o objetivo real do outro + 3 iscas). Acerto vence; erro perde a próxima vez (o turno pulado conta como frase). Máx. 1 acusação por pessoa a cada 4 frases.
+- **Fim** em 16 frases (empate) ou "Cumpri meu objetivo" + confirmação do outro ("foi natural?"). Sim: vence. Não: a história segue.
+- Carinhos (`config.ts`): participar +5 cada; vencer +10 (somado ao +5); empate +8 cada.
+- Resultado salvo uma única vez (partida, conto no Álbum, Carinhos) com ids idempotentes.
+- Opção "Narração" usa `speechSynthesis` ("Vez de Ana. 20 segundos.", "Tempo!").
+
+Decisões onde o plano era omisso (ajuste em `config.ts`/`engine.ts` se quiser outro comportamento):
+- Quem diz "Cumpri" e é negado só pode tentar de novo após 4 frases (`CLAIM_EVERY`).
+- Para o outro decidir "foi natural?", o app mostra a ele o objetivo declarado.
+- Turnos pulados por acusação errada contam para as 16 frases.
+- O objetivo do outro está no estado compartilhado (jogo de confiança entre dois; quem abrir o DevTools consegue ver).
+
+## Limitações conhecidas e TODOs
+
+- `TODO(IA)`: conto ilustrado por IA (hoje é um cartão de texto no Álbum).
+- `TODO(push)`: notificação real em segundo plano. Hoje só notificação local com o app aberto em segundo plano e dentro da janela de horário.
+- `TODO(variação)`: objetivos com a vida do casal e modo para 4 pessoas.
+- Reconhecimento de voz depende do navegador (Chrome/Edge/Safari parcial; Firefox sem). Sem suporte, só digitação.
+- Timer é contado localmente em cada aparelho (sem depender de relógios sincronizados); se o falante sumir, o outro aparelho encerra o turno após 6 s de folga.
+- As descrições dos 5 jogos "em breve" foram escritas a partir do plano (o doc de origem não estava acessível); revise o texto.
+- Supabase não testado contra projeto real. Lighthouse não foi rodado; a instalabilidade foi checada via CDP (`node e2e/pwa.mjs`).
+
+## Supabase (produção)
+
+1. Rode `supabase/schema.sql` no SQL Editor do projeto e ligue *Allow anonymous sign-ins* em Authentication → Sign In / Providers.
+2. Crie `.env.local` com `VITE_SUPABASE_URL` (sem `/rest/v1/`) e `VITE_SUPABASE_ANON_KEY` (a chave **publishable**, nunca a secret).
+3. `npm run build && npx vite preview --port 4174`, depois `BASE_URL=http://localhost:4174/ npm run e2e:live`: dois navegadores separados jogam uma partida inteira contra o banco real.
