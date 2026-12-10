@@ -1,8 +1,8 @@
-// Página provisória ("em construção"). A Etapa B troca este arquivo pelo jogo de verdade:
-// mantenha o export default (a página) e o export nomeado useHomeStatus (linha de status do Início).
-import EmConstrucao from '../../platform/components/EmConstrucao'
+import Detetive from './Detetive'
+import { useHomeStatusDetetive } from './hooks'
 import type { HomeStatus } from '../meta'
 
-export default function Pagina() { return <EmConstrucao id="detetive" /> }
+export default Detetive
 
-export function useHomeStatus(): HomeStatus | null { return null }
+/** Linha de status do Início: papel de hoje e o que falta para você (ver `linhaDeStatus` no engine). */
+export function useHomeStatus(): HomeStatus | null { return useHomeStatusDetetive() }
