@@ -6,8 +6,8 @@
 --  1. Pré-requisito: `supabase/schema.sql` já rodado neste projeto (ele cria a base) e
 --     Authentication > Sign In / Providers > "Allow anonymous sign-ins" ligado.
 --  2. Supabase > SQL Editor > New query > cole ESTE ARQUIVO INTEIRO > Run.
---     Pode rodar duas vezes sem problema (tudo é idempotente). Se der erro, nada é aplicado pela metade:
---     o editor roda o script como uma transação só. Leia a mensagem, corrija e rode de novo.
+--     Pode rodar duas vezes sem problema (tudo é idempotente). Se der erro, leia a mensagem,
+--     corrija e rode o arquivo inteiro de novo.
 --  3. Storage: este script já cria o bucket PRIVADO "fotos" e suas regras. Para conferir:
 --     Storage > o bucket "fotos" deve existir com "Public" DESLIGADO. Se o bloco do bucket falhar,
 --     crie-o à mão (Storage > New bucket > nome: fotos, Public bucket: desligado) e rode o script de novo.
@@ -192,8 +192,7 @@ create policy fotos_select on storage.objects for select to authenticated
     bucket_id = 'fotos'
     and (storage.foldername(name))[1] = public.my_couple_id()::text
     and (
-      owner_id = auth.uid()::text
-      or exists (
+      exists (
         select 1 from public.photos p
         where p.path = name
           and p.couple_id = public.my_couple_id()
