@@ -163,3 +163,19 @@ Decisões onde o plano era omisso:
 - O desempate por carga usa a carga **feita** (ocorrências marcadas) na semana anterior.
 - O Leilão não grava partida no Placar (não é uma disputa).
 - O saldo negativo aparece no Início com o sinal de menos (o componente do Início é compartilhado e não foi alterado).
+
+## Cozinha às Cegas
+
+Um é o **Chef** e vê a receita; o outro é o **Cozinheiro** e cozinha sem ver. Só se comunicam pela regra sorteada a cada etapa. Ao fim, foto do prato e notas.
+
+- **Conteúdo**: 100 ingredientes em 9 categorias, 50 receitas reais (18 fáceis, 17 médias, 15 ousadas, 5 a 10 etapas cada), 36 regras de comunicação (17 leves), 23 cartas de evento (incluindo "Troquem de papel", que troca as telas) e 12 desafios do MasterChef.
+- **Geladeira**: usa `settings.fridge` (compartilhada pelo casal). O sorteio só considera receitas com no máximo 2 ingredientes faltando e mostra a lista de compras. Exige ao menos 5 itens marcados.
+- **Segurança**: toda etapa com faca, fogo, óleo quente, forno ou vapor tem `perigo`. Nelas só saem regras e cartas leves, aparece um aviso, e "Parar a regra" fica à mão de qualquer um. Ninguém usa venda nos olhos.
+- **Teclado de emojis**: o Chef monta a mensagem e ela aparece no celular do Cozinheiro.
+- **Variações**: *Receita da Vovó* (o casal cadastra receitas da família, 3 a 12 etapas, e sorteia em "Da família") e *MasterChef de Casal* (cada um faz um prato fácil diferente e um desafio, cada um no seu ritmo, e dá 3 notas ao prato do outro).
+- **Pontos**: Carinhos = soma das 6 notas (3 de cada um, de 1 a 5), iguais para os dois. No MasterChef, maior total ganha +10, ambos +5; empate sem vencedor.
+- **Estado**: `game_state` do jogo `cozinha`, chaves `ativa` (sessão Chef/Cozinheiro), `master` e `vovo`. A lógica é pura em `engine.ts`, `master.ts` e `vovo.ts` (recebem `now` e `rng`).
+- **Limitação (modelo de confiança do demo)**: a receita fica no estado compartilhado e a tela do Cozinheiro só a esconde; quem abrir o DevTools consegue ler. Mesmo modelo dos Narradores.
+- **Testes**: `VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= npm run test`. E2E: `npx vite --port 5204 --strictPort` e `BASE_URL=http://localhost:5204/ node e2e/cozinha.mjs --trace off` (screenshots em `screenshots/cozinha/`).
+- **Decisões**: o Chef pode ser sorteado, escolhido ou combinado; o MasterChef usa desafios próprios e seguros em vez das regras de comunicação; foto é opcional; tipo extra de perigo `vapor`.
+- Supabase não foi testado contra projeto real.
