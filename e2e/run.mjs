@@ -32,11 +32,13 @@ try {
   assert.equal(await t(A, 'saldo-eu').textContent(), '0'); ok('Início mostra os dois nomes e saldo 0')
   for (const id of ['narradores', 'detetive', 'leilao', 'bolao', 'cozinha', 'encontro']) assert.ok(await t(A, `jogo-${id}`).isVisible())
   ok('Início mostra os 6 jogos, todos ativos')
-  for (const id of ['detetive', 'leilao', 'bolao', 'cozinha', 'encontro']) {
-    await A.goto(BASE + `#/jogo/${id}`); await t(A, `em-construcao-${id}`).waitFor()
+  const nomes = { detetive: 'Detetive', leilao: 'Leilão', bolao: 'Bolão', cozinha: 'Cozinha', encontro: 'Encontro' }
+  for (const [id, nome] of Object.entries(nomes)) {
+    await A.goto(BASE + `#/jogo/${id}`); await A.getByText(nome).first().waitFor()
+    assert.equal(await t(A, `em-construcao-${id}`).count(), 0)
   }
   await A.goto(BASE + '#/'); await t(A, 'jogo-narradores').waitFor()
-  ok('as 5 rotas /jogo/<id> novas abrem a página "em construção"')
+  ok('as 5 rotas /jogo/<id> abrem os jogos de verdade')
 
   // PWA
   const pwa = await A.evaluate(async () => {

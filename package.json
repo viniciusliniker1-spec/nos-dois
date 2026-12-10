@@ -12,7 +12,8 @@
     "e2e": "node e2e/run.mjs",
     "shots": "node e2e/screenshots.mjs",
     "e2e:live": "node e2e/supabase-live.mjs",
-    "amostra": "vite-node scripts/amostra-narradores.mjs"
+    "amostra": "vite-node scripts/amostra-narradores.mjs",
+    "e2e:smoke": "node e2e/supabase-smoke.mjs"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.1",
