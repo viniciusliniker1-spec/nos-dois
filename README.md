@@ -179,3 +179,15 @@ Um é o **Chef** e vê a receita; o outro é o **Cozinheiro** e cozinha sem ver.
 - **Testes**: `VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= npm run test`. E2E: `npx vite --port 5204 --strictPort` e `BASE_URL=http://localhost:5204/ node e2e/cozinha.mjs --trace off` (screenshots em `screenshots/cozinha/`).
 - **Decisões**: o Chef pode ser sorteado, escolhido ou combinado; o MasterChef usa desafios próprios e seguros em vez das regras de comunicação; foto é opcional; tipo extra de perigo `vapor`.
 - Supabase não foi testado contra projeto real.
+
+## Encontro às Cegas Cruzado
+
+Cada um recebe 3 cartas de regras e escolhe 2 em segredo; o app monta 3 roteiros que cumprem as 4 regras, cada um veta 1, e no dia os envelopes abrem um por vez. Código em `src/games/encontro/`.
+
+- **Fluxo**: marcar (dia, hora, duração de 2 a 4 h, cidade dos Ajustes) → cartas (segredo `…-cartas`) → 3 roteiros e vetos (segredo `…-veto`) → contagem regressiva com envelopes lacrados → no dia, abrir o envelope, "Feito" dos dois, foto opcional (vai para o Álbum) → adivinhação (segredo `…-palpite`) → +5 Carinhos por acerto, partida no Placar.
+- **Conteúdo**: `atividades.ts` (mais de 200 atividades com custo, duração, sentidos, cores, tela, novidade, a pé/carro, dentro/fora, períodos do dia, tipo de lugar) e `cartas.ts` (66 cartas em 13 categorias). A compatibilidade das cartas é calculada a partir do próprio banco; `baralho.ts` sorteia 6 cartas de categorias diferentes e confere com o gerador que as 9 combinações possíveis geram 3 roteiros sem relaxar nada.
+- **Gerador** (`generator.ts`): busca em profundidade com poda (tempo, orçamento, regras "pelo menos N"), reinícios aleatórios, escolha do candidato mais diferente dos roteiros anteriores, determinístico por semente. Sem solução: aceita repetir 1 ou 2 atividades, depois relaxa a regra mais difícil e avisa qual no roteiro.
+- **Botão "Achar perto"**: `https://www.google.com/maps/search/?api=1&query=<tipo de lugar> em <cidade>`.
+- **Testes**: `npm run test` (engine, conteúdo, e dois arquivos que rodam mais de 1.400 combinações do gerador; levam ~1 min) e `BASE_URL=http://localhost:5205/ node e2e/encontro.mjs`.
+- **Decisões onde o plano era omisso**: a adivinhação é sobre as 3 cartas que o outro recebeu (escolher 2), porque com "2 das 4 restrições" bastaria descartar as próprias; os segredos são lidos dos dois lados quando ambos enviam (o gerador roda no aparelho), mas a interface só mostra as cartas no fim; `remarcar` troca só o dia depois que as cartas foram escolhidas.
+- `TODO(IA)`: roteiros por IA e busca de lugares reais.
