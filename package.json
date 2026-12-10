@@ -11,7 +11,8 @@
     "icons": "node scripts/make-icons.mjs",
     "e2e": "node e2e/run.mjs",
     "shots": "node e2e/screenshots.mjs",
-    "e2e:live": "node e2e/supabase-live.mjs"
+    "e2e:live": "node e2e/supabase-live.mjs",
+    "amostra": "vite-node scripts/amostra-narradores.mjs"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.1",

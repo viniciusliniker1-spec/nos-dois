@@ -7,7 +7,10 @@ import Home from './platform/pages/Home'
 import Score from './platform/pages/Score'
 import Album from './platform/pages/Album'
 import Settings from './platform/pages/Settings'
-import Narradores from './games/narradores/Narradores'
+import Loja from './platform/pages/Loja'
+import Lab from './platform/pages/Lab'
+import { GAMES } from './games/registry'
+import { isDemo } from './sync'
 import { BottomNav } from './platform/components/ui'
 
 function Gate({ children }: { children: ReactNode }) {
@@ -16,7 +19,7 @@ function Gate({ children }: { children: ReactNode }) {
   if (!ready) return <div className="grid h-full place-items-center text-creme-mute" role="status">Carregando…</div>
   if (!me) return <Navigate to="/boas-vindas" replace />
   if (snap.members.length < 2) return <Lobby />
-  const inGame = loc.pathname.startsWith('/jogo/')
+  const inGame = loc.pathname.startsWith('/jogo/') || loc.pathname === '/lab'
   return <>{children}{!inGame && <BottomNav />}</>
 }
 
@@ -28,8 +31,10 @@ function Shell() {
       <Route path="/" element={<Gate><Home /></Gate>} />
       <Route path="/placar" element={<Gate><Score /></Gate>} />
       <Route path="/album" element={<Gate><Album /></Gate>} />
+      <Route path="/loja" element={<Gate><Loja /></Gate>} />
       <Route path="/ajustes" element={<Gate><Settings /></Gate>} />
-      <Route path="/jogo/narradores" element={<Gate><Narradores /></Gate>} />
+      {GAMES.map((g) => <Route key={g.id} path={`/jogo/${g.id}`} element={<Gate><g.Page /></Gate>} />)}
+      {isDemo && <Route path="/lab" element={<Gate><Lab /></Gate>} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

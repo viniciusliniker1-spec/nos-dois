@@ -13,6 +13,24 @@ export const Icon = {
   eye: <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   share: <path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7" />,
+  camera: <path d="M4 8h3l1.5-2h7L17 8h3v11H4zM12 10.5a3.25 3.25 0 1 0 0 6.5 3.25 3.25 0 0 0 0-6.5z" />,
+  lock: <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6zM12 14.5V17" />,
+  tag: <path d="M3.5 12.5 12 4h7.5v7.5L11 20zM15.5 8.5h.01" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  image: <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5h.01" />,
+  chevR: <path d="m10 6 6 6-6 6" />,
+  // ícones dos vales (nome = campo `icon` do vale; nunca emoji)
+  film: <path d="M4 6h16v12H4zM8 6v12M16 6v12M4 10h4M16 10h4M4 14h4M16 14h4" />,
+  cup: <path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h2a2 2 0 0 1 0 4h-2M8.500 3.500c0 1.200 1 1.200 1 2.400s-1 1.200-1 2.400M12.500 3.500c0 1.200 1 1.200 1 2.400" />,
+  hands: <path d="M8 12.500V6.500a1.200 1.200 0 0 1 2.400 0V11M10.400 11V5a1.200 1.200 0 0 1 2.400 0v6M12.800 11V6a1.200 1.200 0 0 1 2.400 0v5.500M15.200 11.500V8.500a1.200 1.200 0 0 1 2.400 0V15c0 3-2.200 5-5 5-2.600 0-4.200-1.400-5.200-3.200L5 13.200a1.300 1.300 0 0 1 2.200-1.400L8 13" />,
+  sun: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" />,
+  dish: <path d="M4 15a8 8 0 0 0 16 0zM3 15h18M9 8c0-1.200 1-1.200 1-2.400M13 8c0-1.200 1-1.200 1-2.400" />,
+  fork: <path d="M6 4v5a2.500 2.500 0 0 0 5 0V4M8.500 4v16M17 20V4c-2.200 1.600-3 4.200-3 7.500h3" />,
+  gift: <path d="M4 9h16v4H4zM5 13h14v7H5zM12 9v11M12 9C9.500 9 8 8 8 6.800S9.500 4.500 12 9zM12 9c2.500 0 4-1 4-2.200S14.500 4.500 12 9z" />,
+  heart: <path d="M12 19.500S4 14.500 4 9.200a4.200 4.200 0 0 1 8-1.800 4.200 4.200 0 0 1 8 1.800c0 5.300-8 10.300-8 10.300z" />,
+  star: <path d="m12 4 2.400 5 5.400.7-4 3.700 1 5.400-4.800-2.700-4.800 2.700 1-5.400-4-3.700 5.400-.7z" />,
+  moon: <path d="M19 14.500A7.500 7.500 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z" />,
 }
 export function Ic({ name, className = 'h-6 w-6' }: { name: keyof typeof Icon; className?: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{Icon[name]}</svg>
@@ -43,6 +61,7 @@ export function BottomNav() {
   const items: { to: string; label: string; icon: keyof typeof Icon }[] = [
     { to: '/', label: 'Início', icon: 'home' },
     { to: '/placar', label: 'Placar', icon: 'trophy' },
+    { to: '/loja', label: 'Loja', icon: 'tag' },
     { to: '/album', label: 'Álbum', icon: 'album' },
     { to: '/ajustes', label: 'Ajustes', icon: 'gear' },
   ]
@@ -70,6 +89,11 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
       </div>
     </div>
   )
+}
+
+/** Ícone de vale pelo nome guardado no vale; desconhecido vira presente. */
+export function VoucherIcon({ name, className = 'h-6 w-6' }: { name: string; className?: string }) {
+  return <Ic name={(name in Icon ? name : 'gift') as keyof typeof Icon} className={className} />
 }
 
 export function fmtDate(iso: string) {

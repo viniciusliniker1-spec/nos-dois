@@ -1,8 +1,9 @@
 // Lógica pura do Dois Narradores: (estado, ação) -> novo estado. Sem React, sem rede, sem relógio.
 // O tempo de cada turno é contado localmente por cada aparelho (veja lib/timer.ts); o motor só
 // recebe as consequências (`pass` automático ao zerar, `force_timeout` se o falante sumiu).
-import { ACCUSE_EVERY, CARINHOS, CLAIM_EVERY, DECOYS, MAX_SENTENCES } from './config'
-import { GOALS, PREMISES } from './content'
+import { ACCUSE_EVERY, CARINHOS, CLAIM_EVERY, DECOYS, MAX_SENTENCES, REROLLS_MAX } from './config'
+import { drawDecoys, drawGoalPair, drawPremise, pushRecent } from './generator'
+import type { Recent } from './generator'
 
 export type PlayerId = string
 export type Rng = () => number
@@ -21,6 +22,11 @@ export interface NarrState {
   players: [PlayerId, PlayerId]
   names: Record<PlayerId, string>
   premise: string
+  premiseId?: string                            // id do gerador (para não repetir nunca)
+  goalIds?: Record<PlayerId, string>
+  usedIds?: string[]                            // tudo que foi sorteado nesta partida (pontos de partida trocados inclusive)
+  rerolls?: number                              // trocas de ponto de partida já feitas
+  recent?: Recent                               // memória de personagens/lugares das últimas histórias
   goals: Record<PlayerId, string>               // objetivo secreto de cada um
   options: Record<PlayerId, string[]>           // lista de acusação de cada um (4 opções, 1 é o objetivo do outro)
   ready: Record<PlayerId, boolean>
@@ -36,6 +42,7 @@ export interface NarrState {
 
 export type Action =
   | { type: 'ready'; by: PlayerId }
+  | { type: 'reroll'; by: PlayerId; from: string; premise: { id: string; text: string; ents: string[] } }
   | { type: 'pass'; by: PlayerId; text: string; auto?: boolean }
   | { type: 'force_timeout'; by: PlayerId }
   | { type: 'accuse_open'; by: PlayerId }
@@ -58,22 +65,47 @@ const pick = <T,>(arr: readonly T[], rng: Rng): T => arr[Math.floor(rng() * arr.
 
 // ---------- criação
 export interface Content { premises: readonly string[]; goals: readonly string[] }
+/** Contexto do gerador: ids já usados pelo casal e memória recente (vinda da partida anterior). */
+export interface GenCtx { used?: ReadonlySet<string>; recent?: Recent }
+/**
+ * Cria a partida. Sem `content`, usa o gerador combinatório (nunca repete um ponto de partida/objetivo já usado);
+ * com `content`, sorteia dessas listas (usado nos testes).
+ */
 export function createGame(
   players: [PlayerId, PlayerId],
   names: Record<PlayerId, string>,
   rng: Rng = Math.random,
   gameId: string = 'g' + Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36),
-  content: Content = { premises: PREMISES, goals: GOALS },
+  content?: Content,
+  gen: GenCtx = {},
 ): NarrState {
   const [a, b] = players
-  const premise = pick(content.premises, rng)
-  const pool = shuffle(content.goals, rng)
-  const goals = { [a]: pool[0], [b]: pool[1] }
-  const rest = pool.slice(2)
-  // Lista de quem acusa: objetivo real do outro + iscas (nunca o objetivo do próprio acusador, que entregaria pista).
-  const options = {
-    [a]: shuffle([goals[b], ...rest.slice(0, DECOYS)], rng),
-    [b]: shuffle([goals[a], ...rest.slice(DECOYS, DECOYS * 2)], rng),
+  let premise: string, goals: Record<PlayerId, string>, options: Record<PlayerId, string[]>
+  let extra: Partial<NarrState> = {}
+  if (content) {
+    premise = pick(content.premises, rng)
+    const pool = shuffle(content.goals, rng)
+    goals = { [a]: pool[0], [b]: pool[1] }
+    const rest = pool.slice(2)
+    options = {
+      [a]: shuffle([goals[b], ...rest.slice(0, DECOYS)], rng),
+      [b]: shuffle([goals[a], ...rest.slice(DECOYS, DECOYS * 2)], rng),
+    }
+  } else {
+    const used = new Set(gen.used ?? [])
+    const p = drawPremise(rng, { used, recent: gen.recent })
+    const [ga, gb] = drawGoalPair(rng, { used })
+    const real = new Set([ga.id, gb.id])
+    // Lista de quem acusa: objetivo real do outro + iscas da mesma família e do mesmo estilo (nunca o do próprio acusador).
+    const decA = drawDecoys(rng, gb, DECOYS, real, used)
+    const decB = drawDecoys(rng, ga, DECOYS, new Set([...real, ...decA.map((d) => d.id)]), used)
+    premise = p.text
+    goals = { [a]: ga.text, [b]: gb.text }
+    options = {
+      [a]: shuffle([gb.text, ...decA.map((d) => d.text)], rng),
+      [b]: shuffle([ga.text, ...decB.map((d) => d.text)], rng),
+    }
+    extra = { premiseId: p.id, goalIds: { [a]: ga.id, [b]: gb.id }, usedIds: [p.id, ga.id, gb.id], rerolls: 0, recent: pushRecent(gen.recent, p.ents) }
   }
   return {
     gameId, seq: 0, phase: 'prep', players, names, premise, goals, options,
@@ -81,6 +113,7 @@ export function createGame(
     turn: pick(players, rng), sentences: [],
     skips: { [a]: 0, [b]: 0 }, lastAccuse: { [a]: null, [b]: null }, lastClaim: { [a]: null, [b]: null },
     pause: null, result: null, saved: null,
+    ...extra,
   }
 }
 
@@ -137,6 +170,17 @@ export function reduce(s: NarrState, a: Action): NarrState {
       const ready = { ...s.ready, [a.by]: true }
       const all = s.players.every((p) => ready[p])
       return bump({ ...s, ready, phase: all ? 'playing' : 'prep' })
+    }
+    case 'reroll': {
+      // Troca só o ponto de partida; vale até 2 vezes, antes de os dois estarem prontos. `from` evita troca dupla (os dois tocando ao mesmo tempo).
+      if (s.phase !== 'prep' || (s.rerolls ?? 0) >= REROLLS_MAX || a.from !== s.premiseId) return s
+      if (s.usedIds?.includes(a.premise.id)) return s
+      const a0 = s.players[0], b0 = s.players[1]
+      return bump({
+        ...s, premise: a.premise.text, premiseId: a.premise.id, rerolls: (s.rerolls ?? 0) + 1,
+        usedIds: [...(s.usedIds ?? []), a.premise.id], recent: pushRecent(s.recent, a.premise.ents),
+        ready: { [a0]: false, [b0]: false },
+      })
     }
     case 'pass': {
       if (s.phase !== 'playing' || s.pause || s.turn !== a.by) return s

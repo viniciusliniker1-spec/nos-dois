@@ -1,6 +1,6 @@
 // E2E: duas abas do mesmo contexto = dois celulares (modo demo). Uso: npm run build && npm run preview & npm run e2e
 import assert from 'node:assert/strict'
-import { BASE, launch, t, criarCasal, entrarCasal, lerSegredo, irParaJogo, falante, passar, ambosProntos } from './helpers.mjs'
+import { BASE, launch, t, criarCasal, entrarCasal, lerSegredo, irParaJogo, falante, passar, ambosProntos, setClock, resetClock, fotoFalsa } from './helpers.mjs'
 
 let passed = 0
 const ok = (name) => { passed++; console.log('  ok  ' + name) }
@@ -30,8 +30,13 @@ try {
   assert.equal((await t(A, 'pessoa-0').textContent()).includes('Ana'), true)
   assert.equal((await t(B, 'pessoa-1').textContent()).includes('Ana'), true)
   assert.equal(await t(A, 'saldo-eu').textContent(), '0'); ok('Início mostra os dois nomes e saldo 0')
-  for (const id of ['detetive', 'leilao', 'bolao', 'cozinha', 'encontro']) assert.ok(await t(A, `breve-${id}`).isVisible())
-  ok('5 jogos "em breve" + Dois Narradores ativo')
+  for (const id of ['narradores', 'detetive', 'leilao', 'bolao', 'cozinha', 'encontro']) assert.ok(await t(A, `jogo-${id}`).isVisible())
+  ok('Início mostra os 6 jogos, todos ativos')
+  for (const id of ['detetive', 'leilao', 'bolao', 'cozinha', 'encontro']) {
+    await A.goto(BASE + `#/jogo/${id}`); await t(A, `em-construcao-${id}`).waitFor()
+  }
+  await A.goto(BASE + '#/'); await t(A, 'jogo-narradores').waitFor()
+  ok('as 5 rotas /jogo/<id> novas abrem a página "em construção"')
 
   // PWA
   const pwa = await A.evaluate(async () => {
@@ -117,13 +122,25 @@ try {
   // ---------- Jogo 3: tempo esgotado + empate em 16 frases
   await t(A, 'nova-outra').click()
   await Promise.all([A, B].map((p) => t(p, 'premissa').waitFor()))
+  // trocar o ponto de partida: até 2 vezes, zera os "prontos"
+  const p0 = await t(A, 'premissa').textContent()
+  await t(A, 'pronto').click()
+  await t(B, 'sortear-outro').click()
+  await A.waitForFunction((p) => document.querySelector('[data-testid=premissa]')?.textContent !== p, p0)
+  const p1 = await t(A, 'premissa').textContent()
+  assert.equal(await t(B, 'premissa').textContent(), p1)
+  assert.equal(await t(A, 'pronto').isDisabled(), false); ok('"Sortear outro ponto de partida" troca nas duas abas e zera o Pronto')
+  await t(A, 'sortear-outro').click()
+  await A.waitForFunction((p) => document.querySelector('[data-testid=premissa]')?.textContent !== p, p1)
+  await t(A, 'sortear-outro').filter({ hasText: 'Sem mais trocas' }).waitFor()
+  assert.equal(await t(A, 'sortear-outro').isDisabled(), true); ok('no máximo 2 trocas por história')
   await ambosProntos([A, B])
   sp = await falante([A, B])
   await t(sp, 'frase').fill('Frase inacabada que o tempo cortou')
   const t0 = Date.now()
-  await (sp === A ? B : A).getByText('Frase inacabada que o tempo cortou').waitFor({ timeout: 30000 })
+  await (sp === A ? B : A).getByText('Frase inacabada que o tempo cortou').waitFor({ timeout: 60000 })
   const dt = (Date.now() - t0) / 1000
-  assert.ok(dt > 15 && dt < 26, 'tempo ' + dt); ok(`tempo esgotado aceita a frase transcrita automaticamente (${dt.toFixed(1)} s)`)
+  assert.ok(dt > 35 && dt < 46, 'tempo ' + dt); ok(`tempo esgotado aceita a frase transcrita automaticamente (${dt.toFixed(1)} s)`)
   for (let i = 0; i < 15; i++) await passar([A, B], 'Frase número ' + (i + 2))
   for (const p of [A, B]) await t(p, 'resultado-titulo').waitFor()
   assert.equal(await t(A, 'resultado-titulo').textContent(), 'Empate')
@@ -148,8 +165,70 @@ try {
   assert.equal(await B.locator('[data-testid=item-album]').count(), 3)
   await B.locator('[data-testid=item-album]').first().click(); await t(B, 'conto-aberto').waitFor(); ok('Álbum guarda os 3 contos e abre um deles')
 
+  // ---------- Loja de vales
+  const saldoAna = somaAna
+  await A.getByRole('link', { name: 'Loja' }).click()
+  await t(A, 'loja-saldo').waitFor(); assert.match(await t(A, 'loja-saldo').textContent(), new RegExp('^' + saldoAna))
+  assert.ok((await A.locator('[data-testid=vale-catalogo]').count()) >= 6)
+  await A.locator('[data-testid=vale-comprar]').first().click(); await t(A, 'vale-confirmar-compra').click()
+  await t(A, 'meu-vale').waitFor()
+  assert.match(await t(A, 'loja-saldo').textContent(), new RegExp('^' + (saldoAna - 15))); ok('Loja: compra de vale debita o saldo e entra em "Meus vales"')
+  await t(A, 'vale-usar').click()
+  await B.goto(BASE + '#/loja'); await t(B, 'vale-para-confirmar').waitFor(); ok('o pedido de uso aparece para o outro')
+  await t(B, 'vale-cumprido').click()
+  await t(B, 'vale-para-confirmar').waitFor({ state: 'detached' })
+  await t(A, 'vales-cumpridos').waitFor(); ok('o outro confirma "cumprido": vale vai para os cumpridos nas duas abas')
+  await A.goto(BASE + '#/'); await t(A, 'saldo-eu').waitFor(); assert.equal(await t(A, 'saldo-eu').textContent(), String(saldoAna - 15)); ok('saldo no Início já desconta o vale')
+
+  // ---------- Ajustes novos: cômodos, fuso, cidade (valem para os dois)
+  await A.goto(BASE + '#/ajustes'); await t(A, 'comodo-novo').fill('Garagem'); await t(A, 'comodo-add').click()
+  await t(A, 'fuso').selectOption('America/Manaus'); await t(A, 'cidade').fill('Recife'); await t(A, 'cidade').blur()
+  await B.goto(BASE + '#/ajustes'); await t(B, 'comodos').getByText('Garagem').waitFor()
+  await B.waitForFunction(() => document.querySelector('[data-testid=fuso]')?.value === 'America/Manaus')
+  assert.equal(await t(B, 'cidade').inputValue(), 'Recife'); ok('Ajustes: cômodos, fuso e cidade salvos e vistos pelo outro')
+  await t(A, 'fuso').selectOption('America/Sao_Paulo')
+
+  // ---------- Fundação: câmera, segredos e fotos (rota #/lab, só no demo)
+  await A.goto(BASE + '#/lab'); await B.goto(BASE + '#/lab')
+  await t(A, 'camera-input').setInputFiles(await fotoFalsa(A))
+  await t(A, 'camera-previa').waitFor()
+  await t(A, 'lab-foto-enviar').click()
+  await t(A, 'lab-fotos').locator('[data-testid=foto]').waitFor()
+  const dim = await A.evaluate(async () => {
+    const ad = window.__nd.adapter, [ph] = await ad.listPhotos('detetive', 'lab'), url = await ad.photoUrl(ph)
+    const bmp = await createImageBitmap(await (await fetch(url)).blob()); return [bmp.width, bmp.height]
+  })
+  assert.deepEqual(dim, [1600, 1200]); ok('foto de 2400x1800 é comprimida para 1600x1200 antes de guardar')
+  await t(B, 'foto-trancada').waitFor(); ok('foto secreta aparece trancada para o outro')
+  await t(A, 'lab-texto').fill('segredo da Ana'); await t(A, 'lab-enviar').click()
+  await t(B, 'secret-badge').filter({ hasText: 'Ana já enviou' }).waitFor()
+  assert.match(await t(B, 'lab-revelado').textContent(), /trancado/)
+  await t(B, 'lab-texto').fill('segredo da Bia'); await t(B, 'lab-enviar').click()
+  for (const p of [A, B]) await p.waitForFunction(() => /segredo da Ana/.test(document.querySelector('[data-testid=lab-revelado]')?.textContent ?? '') && /segredo da Bia/.test(document.querySelector('[data-testid=lab-revelado]')?.textContent ?? ''))
+  await t(B, 'lab-fotos').locator('[data-testid=foto]').waitFor(); ok('segredo só se revela quando os dois enviam; a foto destranca junto')
+
+  // ---------- Relógio simulado: placar por mês e álbum com foto
+  await setClock(context, '2027-03-05T15:00:00Z')
+  await A.goto(BASE + '#/')
+  await A.evaluate(async () => {
+    const ad = window.__nd.adapter
+    let snap = null; ad.subscribeCouple((s) => { if (!snap) snap = s })()
+    await ad.saveMatch({ game: 'bolao', winner_member_id: snap.members[0].id, data: {} })
+    const [ph] = await ad.listPhotos('detetive', 'lab')
+    await ad.addAlbumItem({ kind: 'foto', title: 'Um momento', payload: { game: 'detetive', caption: 'Um momento', photo_ids: [ph.id] } })
+  })
+  await A.getByRole('link', { name: 'Placar' }).click()
+  await t(A, 'periodo-2027-03').click(); await t(A, 'lista-partidas').waitFor()
+  assert.equal(await A.locator('[data-testid=lista-partidas] li').count(), 1); ok('Placar por mês: março de 2027 mostra só a partida simulada (relógio deslocado)')
+  await t(A, 'periodo-geral').click(); await A.waitForFunction(() => document.querySelectorAll('[data-testid=lista-partidas] li').length === 4)
+  await A.getByRole('link', { name: 'Álbum' }).click()
+  await t(A, 'momento-album').waitFor(); await t(A, 'filtro-narradores').click()
+  assert.equal(await A.locator('[data-testid=item-album]').count(), 3)
+  assert.equal(await A.locator('[data-testid=momento-album]').count(), 0); ok('Álbum: momento com foto aparece e o filtro por jogo funciona')
+  await resetClock(context)
+
   // ---------- persistência e ajustes
-  await A.reload(); await A.getByRole('link', { name: 'Início' }).click(); await t(A, 'saldo-eu').waitFor(); assert.equal(await t(A, 'saldo-eu').textContent(), String(somaAna)); ok('recarregar mantém identidade e saldo')
+  await A.reload(); await A.getByRole('link', { name: 'Início' }).click(); await t(A, 'saldo-eu').waitFor(); assert.equal(await t(A, 'saldo-eu').textContent(), String(somaAna - 15)); ok('recarregar mantém identidade e saldo')
   await A.getByRole('link', { name: 'Ajustes' }).click()
   assert.match(await t(A, 'modo').textContent(), /Demo/); ok('Ajustes mostra o modo demo')
 

@@ -30,5 +30,5 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff}'], navigateFallback: 'index.html' },
     }),
   ],
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts'], env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' } }, // testes sempre em modo demo
 })

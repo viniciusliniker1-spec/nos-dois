@@ -1,5 +1,6 @@
 // Constantes do jogo "Dois Narradores" — fáceis de ajustar.
-export const TURN_SECONDS = 20          // tempo de cada frase
+export const TURN_SECONDS = 40          // tempo de cada frase
+export const REROLLS_MAX = 2            // quantas vezes a dupla pode trocar o ponto de partida (antes de os dois estarem prontos)
 export const MAX_SENTENCES = 16         // fim da história (turnos pulados contam como frase)
 export const ACCUSE_EVERY = 4           // máx. 1 acusação por pessoa a cada 4 frases
 export const CLAIM_EVERY = 4            // após um "cumpri" negado, só pode tentar de novo depois de 4 frases

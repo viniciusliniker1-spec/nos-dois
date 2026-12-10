@@ -114,6 +114,6 @@ export const GOALS: readonly string[] = [
   'Faça um personagem rir na hora errada.',
   'Faça a história ter um barco de papel que cruza o oceano.',
   'Faça alguém jurar nunca mais comer queijo, e quebrar a promessa.',
-  'Faça um personagem emprestar um casaco e nunca mais ver.',
+  'Faça um personagem emprestar um casaco que nunca mais volta.',
   'Faça a história passar por um casamento sem noivo.',
 ]

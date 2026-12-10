@@ -7,7 +7,8 @@ import { useCountdown } from '../../lib/timer'
 import { createRecognizer, recognitionSupported, speak, stopSpeaking, synthesisSupported } from '../../lib/speech'
 import type { Recognizer } from '../../lib/speech'
 import { notifyTurn } from '../../lib/notify'
-import { CARINHOS, MAX_SENTENCES, TIMEOUT_GRACE_SECONDS, TURN_SECONDS } from './config'
+import { CARINHOS, MAX_SENTENCES, REROLLS_MAX, TIMEOUT_GRACE_SECONDS, TURN_SECONDS } from './config'
+import { drawPremise } from './generator'
 import { accuseCooldown, buildConto, canClaim, createGame, other, reduce } from './engine'
 import type { Action, NarrState } from './engine'
 
@@ -29,11 +30,26 @@ export default function Narradores() {
     return adapter.updateSession<NarrState>(GAME, (prev) => (prev ? reduce(prev, a) : prev)).catch(() => setErr('Sem conexão. Tente de novo.'))
   }, [adapter])
 
-  const newGame = (force = false) => {
+  const newGame = async (force = false) => {
     if (snap.members.length < 2) return
     const ids = snap.members.map((m) => m.id) as [string, string]
     const names = Object.fromEntries(snap.members.map((m) => [m.id, m.nickname]))
-    return adapter.updateSession<NarrState>(GAME, (prev) => (prev && prev.phase !== 'done' && !force ? prev : createGame(ids, names))).catch(() => setErr('Sem conexão. Tente de novo.'))
+    try {
+      // Nunca repete: os ids já usados pelo casal ficam guardados (premissas e objetivos).
+      const [up, ug] = await Promise.all([adapter.listUsedPrompts('premise'), adapter.listUsedPrompts('goal')])
+      const used = new Set([...up, ...ug])
+      let made: NarrState | null = null
+      await adapter.updateSession<NarrState>(GAME, (prev) => {
+        if (prev && prev.phase !== 'done' && !force) { made = null; return prev }
+        made = createGame(ids, names, Math.random, undefined, undefined, { used, recent: prev?.recent ?? st?.recent })
+        return made
+      })
+      const g = made as NarrState | null
+      if (g?.premiseId && g.goalIds) {
+        await adapter.markPromptsUsed('premise', [g.premiseId])
+        await adapter.markPromptsUsed('goal', Object.values(g.goalIds))
+      }
+    } catch { setErr('Sem conexão. Tente de novo.') }
   }
   const toggleVoice = () => { const v = !voice; setVoice(v); localStorage.setItem('nd:voice', v ? '1' : '0'); if (!v) stopSpeaking() }
 
@@ -105,14 +121,32 @@ function SecretGoal({ goal, label = 'Seu objetivo secreto', compact = false }: {
 
 // ---------- preparação
 function Prep({ st, me, dispatch, header, err }: P) {
+  const { adapter } = useApp()
   const pronto = st.ready[me]
   const par = other(st, me)
+  const restam = REROLLS_MAX - (st.rerolls ?? 0)
+  const [sorteando, setSorteando] = useState(false)
+  const sortearOutro = async () => {
+    if (sorteando || restam <= 0 || !st.premiseId) return
+    setSorteando(true)
+    try {
+      const used = new Set([...(await adapter.listUsedPrompts('premise')), ...(st.usedIds ?? [])])
+      const d = drawPremise(Math.random, { used, recent: st.recent })
+      await dispatch({ type: 'reroll', by: me, from: st.premiseId, premise: { id: d.id, text: d.text, ents: d.ents } })
+      await adapter.markPromptsUsed('premise', [d.id])
+    } catch { /* sem conexão: o botão continua disponível */ }
+    setSorteando(false)
+  }
   return (
     <main className="page page-nonav flex min-h-full flex-col">
       {header('Preparação')}
       <p className="eyebrow">Ponto de partida</p>
       <p data-testid="premissa" className="h-serif mt-3 text-[2rem] italic leading-[1.15]" style={{ fontWeight: 400 }}>{st.premise}</p>
-      <div className="mt-8"><SecretGoal goal={st.goals[me]} /></div>
+      {st.premiseId && (
+        <button className="mt-3 min-h-[2.75rem] self-start text-sm font-semibold text-ambar underline-offset-4 hover:underline disabled:opacity-40 disabled:no-underline" data-testid="sortear-outro" disabled={restam <= 0 || sorteando} onClick={sortearOutro}>
+          {restam > 0 ? `Sortear outro ponto de partida (${restam === 1 ? 'resta 1 troca' : `restam ${restam} trocas`})` : 'Sem mais trocas nesta história'}
+        </button>)}
+      <div className="mt-6"><SecretGoal goal={st.goals[me]} /></div>
       <p className="muted mt-3 text-sm">Só você vê isso. Dê um jeito de encaixar na história sem que {st.names[par]} perceba.</p>
       <div className="mt-auto pt-8">
         <p className="mb-3 flex items-center justify-center gap-2 text-sm text-creme-dim" role="status">
@@ -312,7 +346,7 @@ function Done({ st, me, dispatch, newGame, err }: P) {
       id: st.gameId, game: GAME, winner_member_id: r.winner,
       data: { reason: r.reason, premise: st.premise, goals: st.goals, sentences: st.sentences.length, carinhos: r.carinhos },
     })
-    await adapter.addAlbumItem({ id: st.gameId, kind: 'conto', title: conto.title, payload: { ...conto, winner: r.winner, goals: st.goals, names: st.names } })
+    await adapter.addAlbumItem({ id: st.gameId, kind: 'conto', title: conto.title, payload: { ...conto, game: GAME, winner: r.winner, goals: st.goals, names: st.names } })
     for (const p of st.players) {
       await adapter.addTx({ id: `${st.gameId}:${p}`, member_id: p, amount: r.carinhos[p], reason: r.winner === null ? 'empate' : r.winner === p ? 'vitória' : 'participação', game: GAME })
     }

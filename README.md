@@ -1,6 +1,6 @@
 # Nós Dois
 
-PWA de jogos para casal (ou qualquer dupla), cada pessoa no seu celular. Esta entrega traz a **plataforma comum (Fase 0)** e o jogo **Dois Narradores (Fase 1)**. Plano completo em [`PLANO.md`](PLANO.md).
+PWA de jogos para casal (ou qualquer dupla), cada pessoa no seu celular. Esta entrega traz a **plataforma comum (Fase 0)**, o jogo **Dois Narradores** (agora com gerador infinito de pontos de partida e objetivos) e a **fundação da Etapa A** (relógio, fotos, segredos, estado compartilhado, Loja de vales, Álbum e Placar por mês). Planos em [`PLANO.md`](PLANO.md) e [`PLANO-2.md`](PLANO-2.md); guia para criar jogos em [`src/games/README-JOGOS.md`](src/games/README-JOGOS.md).
 
 Stack: Vite + React 18 + TypeScript + Tailwind + `vite-plugin-pwa`, rotas com `HashRouter` (funciona em qualquer host estático).
 
@@ -22,7 +22,8 @@ Limitações do demo: a identidade de cada "celular" fica em `sessionStorage` (p
 | `npm run dev` | servidor de desenvolvimento |
 | `npm run build` | checa tipos (`tsc`) e gera `dist/` com o service worker |
 | `npm run preview` | serve `dist/` em `http://localhost:4173` |
-| `npm run test` | testes Vitest do `engine.ts` (26 testes) |
+| `npm run test` | testes Vitest (motor, gerador, relógio, imagem, LocalAdapter) |
+| `npm run amostra -- 150 1` | imprime N pontos de partida e N objetivos do gerador (semente 1) para revisão |
 | `npm run icons` | regenera os ícones PNG a partir de `public/icon.svg` |
 | `npm run e2e` | E2E com Playwright (precisa do `preview` rodando) |
 | `npm run shots` | gera screenshots 390x844 @2x em `screenshots/` (precisa do `preview`) |
@@ -40,7 +41,7 @@ O E2E usa Chromium já instalado (não roda `playwright install`).
 
 1. Crie um projeto em supabase.com.
 2. **Authentication > Providers**: habilite **Anonymous Sign-Ins**.
-3. **SQL Editor**: cole e rode `supabase/schema.sql` (tabelas, funções `create_couple`/`join_couple`/`leave_couple`, RLS por casal e Realtime em `members`, `wallet_tx`, `narr_sessions`).
+3. **SQL Editor**: cole e rode `supabase/schema.sql` (tabelas, funções `create_couple`/`join_couple`/`leave_couple`, RLS por casal e Realtime em `members`, `wallet_tx`, `narr_sessions`) e, DEPOIS, `supabase/migrations/002_jogos.sql` (estado dos jogos, segredos, fotos + bucket `fotos`, prompts usados, loja de vales). A 002 é idempotente: pode rodar de novo.
 4. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings > API).
 5. `npm run build`. Com as duas variáveis presentes o app usa o `SupabaseAdapter` e o selo de demo some.
 
@@ -56,11 +57,12 @@ Concorrência no estado ao vivo: `updateSession` faz compare-and-swap pela colun
 
 ```
 src/sync/            types.ts (interface SyncAdapter), LocalAdapter, SupabaseAdapter, index (escolha automática)
-src/platform/        store, pages (Welcome, Lobby, Home, Score, Album, Settings), components
-src/games/narradores config.ts (constantes), content.ts (textos), engine.ts (lógica pura), Narradores.tsx (UI)
-src/games/registry.ts  os 6 jogos (1 ativo, 5 em breve)
-src/lib/             speech.ts, timer.ts, notify.ts
-supabase/schema.sql
+src/platform/        store, pages (Welcome, Lobby, Home, Loja, Score, Album, Settings, Lab), components (CameraButton, SecretBadge, PhotoImg...)
+src/games/narradores config.ts, content.ts (textos escritos à mão), bancos-*.ts + generator.ts (gerador), engine.ts (lógica pura), Narradores.tsx (UI)
+src/games/registry.tsx os 6 jogos (rota /jogo/<id>, useHomeStatus de cada um); meta.ts, icons.tsx
+src/games/<id>/      detetive, leilao, bolao, cozinha, encontro: páginas "em construção" até a Etapa B
+src/lib/             clock.ts (relógio e fuso), image.ts, hooks.ts, speech.ts, timer.ts, notify.ts
+supabase/schema.sql e supabase/migrations/002_jogos.sql
 e2e/                 run.mjs (E2E), screenshots.mjs, pwa.mjs, helpers.mjs
 ```
 
@@ -69,20 +71,30 @@ Novos jogos seguem o padrão do Dois Narradores: `engine.ts` puro (estado + aç�
 ## Regras do Dois Narradores (como implementadas)
 
 - Cada um recebe um objetivo secreto (diferentes) e veem o mesmo ponto de partida. O objetivo só aparece enquanto o dedo está pressionado.
-- Turnos alternados de 20 s; fala (Web Speech `pt-BR`) ou digitação; pode corrigir antes de "Passar a vez". Ao zerar, o que foi transcrito é aceito (frase vazia vira "…").
+- Turnos alternados de 40 s; fala (Web Speech `pt-BR`) ou digitação; pode corrigir antes de "Passar a vez". Ao zerar, o que foi transcrito é aceito (frase vazia vira "…").
 - **Acusar**: quem não está falando. O tempo fica parado enquanto a lista está aberta. 4 opções (o objetivo real do outro + 3 iscas). Acerto vence; erro perde a próxima vez (o turno pulado conta como frase). Máx. 1 acusação por pessoa a cada 4 frases.
 - **Fim** em 16 frases (empate) ou "Cumpri meu objetivo" + confirmação do outro ("foi natural?"). Sim: vence. Não: a história segue.
 - Carinhos (`config.ts`): participar +5 cada; vencer +10 (somado ao +5); empate +8 cada.
+- **Gerador**: pontos de partida e objetivos são montados por moldes + bancos de palavras (`generator.ts`, `bancos-*.ts`), com concordância de gênero; cerca de 25% das vezes entra um texto escrito à mão (`content.ts`). Cada id sorteado é gravado em `used_prompts` e nunca volta para o mesmo casal. Os dois objetivos são de famílias diferentes e as iscas da acusação são da mesma família e do mesmo estilo do objetivo real. Espaço: ~2 bilhões de pontos de partida e ~22 milhões de objetivos (`npm run amostra`).
+- Antes de os dois tocarem Pronto, "Sortear outro ponto de partida" troca só o ponto de partida (máx. 2 vezes por história) e zera os "Pronto".
 - Resultado salvo uma única vez (partida, conto no Álbum, Carinhos) com ids idempotentes.
-- Opção "Narração" usa `speechSynthesis` ("Vez de Ana. 20 segundos.", "Tempo!").
+- Opção "Narração" usa `speechSynthesis` ("Vez de Ana. 40 segundos.", "Tempo!").
 
 Decisões onde o plano era omisso (ajuste em `config.ts`/`engine.ts` se quiser outro comportamento):
+- Etapa A: Loja de vales virou aba da barra de baixo (5 itens); o catálogo é do casal (qualquer um compra, o saldo debitado é o de quem compra); os 6 vales padrão são semeados por casal (`seed_vouchers`).
+- Chaves de estado/segredo/foto não podem conter `/` (viram caminho no Storage).
+- Foto no Álbum: item `kind: 'foto'` com `payload { game, caption, photo_ids }`.
+- Registro dos jogos é `registry.tsx`; rota `#/lab` (só demo) exercita câmera, segredos e fotos.
+- Placar e Álbum agora atualizam no outro aparelho mesmo sem Carinhos (LocalAdapter e Realtime em `matches`/`album_items`).
 - Quem diz "Cumpri" e é negado só pode tentar de novo após 4 frases (`CLAIM_EVERY`).
 - Para o outro decidir "foi natural?", o app mostra a ele o objetivo declarado.
 - Turnos pulados por acusação errada contam para as 16 frases.
 - O objetivo do outro está no estado compartilhado (jogo de confiança entre dois; quem abrir o DevTools consegue ver).
 
 ## Limitações conhecidas e TODOs
+
+- **Etapa B pendente**: os 5 jogos novos só têm a página "em construção"; cada um será feito em `src/games/<id>/` (veja `src/games/README-JOGOS.md`).
+- `002_jogos.sql` e a parte nova do `SupabaseAdapter` (estado, segredos, fotos/Storage, vales) **não foram executados contra um projeto real**; os testes são no modo demo.
 
 - `TODO(IA)`: conto ilustrado por IA (hoje é um cartão de texto no Álbum).
 - `TODO(push)`: notificação real em segundo plano. Hoje só notificação local com o app aberto em segundo plano e dentro da janela de horário.

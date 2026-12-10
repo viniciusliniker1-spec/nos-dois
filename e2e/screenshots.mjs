@@ -1,5 +1,5 @@
 // Gera screenshots 390x844 @2x em screenshots/ (modo demo, duas abas do mesmo contexto).
-import { BASE, launch, t, entrarCasal, lerSegredo, falante, passar, ambosProntos } from './helpers.mjs'
+import { BASE, launch, t, entrarCasal, lerSegredo, falante, passar, ambosProntos, fotoFalsa } from './helpers.mjs'
 import fs from 'node:fs'
 const dir = new URL('../screenshots/', import.meta.url).pathname
 fs.mkdirSync(dir, { recursive: true })
@@ -22,6 +22,7 @@ await t(A, 'jogo-narradores').click(); await t(B, 'jogo-narradores').click()
 await shot(A, '06-narradores-intro')
 await t(A, 'nova-historia').click(); await t(A, 'premissa').waitFor(); await t(B, 'premissa').waitFor()
 await shot(A, '07-preparacao')
+await t(A, 'premissa').waitFor()
 // segredo revelado (dedo pressionado)
 const el = t(A, 'segredo').first(); const bx = await el.boundingBox()
 await A.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await A.mouse.down(); await shot(A, '08-preparacao-segredo'); await A.mouse.up()
@@ -40,7 +41,12 @@ await shot(A, '12-resultado')
 await A.evaluate(() => window.scrollTo(0, 99999)); await shot(A, '12b-resultado-fim'); await A.evaluate(() => window.scrollTo(0, 0))
 await A.goto(BASE + '#/'); await t(A, 'saldo-eu').waitFor(); await shot(A, '13-inicio-com-saldo')
 await A.getByRole('link', { name: 'Placar' }).click(); await shot(A, '14-placar')
-await A.getByRole('link', { name: 'Álbum' }).click(); await shot(A, '15-album')
+await A.getByRole('link', { name: 'Loja' }).click(); await t(A, 'loja-saldo').waitFor(); await shot(A, '18-loja')
+// uma foto de exemplo no Álbum
+await A.goto(BASE + '#/lab'); await t(A, 'camera-input').setInputFiles(await fotoFalsa(A, { cor: '#c2573a', w: 1200, h: 900 })); await t(A, 'camera-previa').waitFor()
+await t(A, 'lab-foto-enviar').click(); await t(A, 'lab-fotos').locator('[data-testid=foto]').waitFor()
+await A.evaluate(async () => { const ad = window.__nd.adapter, [ph] = await ad.listPhotos('detetive', 'lab'); await ad.addAlbumItem({ kind: 'foto', title: 'Um momento', payload: { game: 'detetive', caption: 'Primeira pista', photo_ids: [ph.id] } }) })
+await A.goto(BASE + '#/'); await A.getByRole('link', { name: 'Álbum' }).click(); await A.evaluate(() => window.scrollTo(0, 0)); await shot(A, '15-album')
 await A.locator('[data-testid=item-album]').first().click(); await shot(A, '16-album-conto')
 await A.keyboard.press('Escape'); await A.goto(BASE + '#/ajustes'); await shot(A, '17-ajustes')
 await browser.close()
