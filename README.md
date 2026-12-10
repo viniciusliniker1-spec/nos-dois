@@ -142,3 +142,24 @@ Jogo dos 7 erros na vida real, um por dia. Código em `src/games/detetive/`, E2E
 **Decisões onde o plano era omisso**: um "não acertou" vira definitivo se o Detetive concordar ou depois de 12 h; julgamentos atrasados de dias anteriores aparecem como pendência no Início e no jogo; só o "não acertou" pode ser contestado; o dia só "pontua" depois de revelado (o Álbum só ganha o item quando o segredo foi revelado).
 
 Testes: `npx vitest run src/games/detetive` (regras de pontos, 20h/22h, alternância, revelação, julgamento, temporada, mensagens do Início) e `BASE_URL=http://localhost:5201/ node e2e/detetive.mjs` (dia completo, 22h sem palpite, folga, discordância, 3 pistas, pendência, banner de fim de mês, virada de mês).
+
+## Leilão de Tarefas (`leilao`)
+
+As tarefas da casa viram um leilão semanal em Carinhos. Código em `src/games/leilao/` (`engine.ts` é a lógica pura, com testes em `engine.test.ts`; `useLeilao.ts` é o "motor" preguiçoso), E2E em `e2e/leilao.mjs`, capturas em `screenshots/leilao/`.
+
+- **Tarefas** (aba "Tarefas"): nome, frequência (todo dia, 2 a 6 vezes por semana, semanal, quinzenal) e esforço (leve 1, médio 2, pesado 3). 32 sugestões de casa para cadastrar em 1 toque, mais tarefas próprias. Ficam em `game_state` (`leilao`/`tarefas`); cada leilão guarda uma cópia, então mudar o cadastro vale só a partir do próximo.
+- **Semana** = segunda a domingo. O leilão abre sozinho no domingo 18h para a semana seguinte e fecha quando os dois deram lance em tudo ou na segunda 10h. Na primeira vez há o botão "Abrir o primeiro leilão agora" (vale para a semana que começa na próxima segunda).
+- **Lances** (0 a 60 Carinhos, em segredo de verdade via `secrets`, chave `lances-<semana>`, com `revealAfter` = segunda 10h): quanto a pessoa quer **receber** pela tarefa na semana. Menor lance ganha e recebe o lance do outro. Empate: quem fez menos carga na semana anterior; empate de novo, sorteio determinístico (hash de semana + tarefa). Lance 0 = "faço de graça". Dá para editar os lances até o outro enviar.
+- **Garantia**: no fechamento o valor sai de quem perdeu (`leilao:<semana>:<tarefa>:reserva`). Cada ocorrência feita paga quem fez (`...:<tarefa>_<n>:pagamento`). Ocorrência vencida devolve em dobro a quem perdeu (`:devolucao`, `:multa-recebida`, e `:multa-paga` tirada de quem não fez). O valor de uma tarefa é dividido pelas ocorrências da semana (diária = 7, "N vezes" = N, semanal/quinzenal = 1). Prazos: diária = fim do dia; N vezes = prazos espalhados (ex.: 3 vezes = quarta, sexta, domingo); semanal/quinzenal = domingo 23h59. Cada ocorrência só abre no seu dia/janela. O saldo pode ficar negativo ("no vermelho"); só o Leilão faz isso.
+- **Tudo é lazy e idempotente**: quem abrir o app (a página do jogo ou o Início) abre, fecha e lança as transações pendentes, com ids determinísticos e `updateState` com compare-and-swap. Os dois celulares fazendo ao mesmo tempo não duplicam nada.
+- **Termômetro de carga** por esforço x ocorrências (não pelo número de tarefas), com marca em 65% e o aviso gentil "Está pesado para X esta semana. Que tal um vale de presente?".
+- **O que a casa descobriu**: depois de 3 leilões fechados, as tarefas que cada um mais evita (média dos lances), onde vocês se completam e as que ninguém quer.
+- Foto de prova ao marcar "Feita" é opcional e vai para o Álbum (`kind: 'foto'`).
+
+Decisões onde o plano era omisso:
+- Se um dos dois não dá lances em tudo até segunda 10h, o leilão da semana é **cancelado** (nada é cobrado) e a semana segue sem leilão.
+- "Abrir o primeiro leilão agora" só aparece quando ainda não existe nenhum leilão; semana perdida = espera o próximo domingo 18h.
+- Só quem ganhou a tarefa marca "Feita", e só dentro da janela da ocorrência. O outro não precisa confirmar (não há contestação).
+- O desempate por carga usa a carga **feita** (ocorrências marcadas) na semana anterior.
+- O Leilão não grava partida no Placar (não é uma disputa).
+- O saldo negativo aparece no Início com o sinal de menos (o componente do Início é compartilhado e não foi alterado).
