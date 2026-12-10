@@ -121,3 +121,24 @@ Previsões semanais com grau de certeza (`src/games/bolao/`). Semana de segunda 
 - Profeta do Mês (soma dos pontos das semanas do mês, pela quinta-feira da semana), gráfico de calibração (SVG próprio, faixas 50–59 a 90–99 contra % de acerto, diagonal ideal, tabela alternativa) e Diário filtrável.
 - Estado em `game_state('bolao', '<AAAA-Www>')`; respostas em `secrets('bolao', '<AAAA-Www>')`.
 - Testes: `npx vitest run src/games/bolao` (engine) e `BASE_URL=http://localhost:5203/ node e2e/bolao.mjs` (duas abas, relógio simulado por duas semanas e a virada do mês). Screenshots em `screenshots/bolao/`.
+
+## Detetive da Casa
+
+Jogo dos 7 erros na vida real, um por dia. Código em `src/games/detetive/`, E2E em `e2e/detetive.mjs`, imagens em `screenshots/detetive/`.
+
+**Como funciona (como implementado)**
+- O Culpado alterna todo dia, sozinho: conta os dias de calendário (no fuso do casal) desde a criação do casal; o primeiro a entrar é o Culpado no dia 0. O papel de hoje aparece no cartão do Início ("Hoje você é o Culpado" ou "Hoje você é o Detetive") e some do topo quando não há mais o que fazer.
+- **Culpado, até as 20h**: foto de antes, mudança sutil (regras de sutileza na tela e 47 ideias sob demanda), foto de depois, e o segredo: cômodo (dos Ajustes), descrição, altura (chão, meio, alto) e cor.
+- **Detetive, até as 22h**: vê "Tem algo diferente na casa", pede pistas na ordem cômodo, altura, cor e envia **um** palpite (cômodo + texto).
+- **Revelação** no palpite ou às 22h (o que vier primeiro): fotos com controle deslizante antes/depois, tela cheia, o segredo e o palpite. O Culpado julga "Acertou" ou "Não acertou"; depois de um "não" o Detetive pode concordar (encerra na hora) ou discordar uma vez, e então o Culpado decide de novo e vale. Sem resposta, o "não" vale depois de 12 h.
+- **Pontos**: acertou sem pista 3, com 1 pista 2, com 2 ou 3 pistas 1; errou ou sem palpite: Culpado 2. Culpado que não armou até as 20h: dia de folga, ninguém pontua. Pontos viram Carinhos 1:1 (`detetive:<dia>:<membro>`), uma partida no Placar (`detetive:<dia>`) e um item no Álbum com as duas fotos.
+- **Temporada mensal** (aba Temporada): soma do mês; no último dia do mês, banner "Quem perder o mês planeja o próximo encontro" com link para o Encontro às Cegas Cruzado. Aba Dias lista o histórico e abre qualquer dia.
+
+**Como guarda os dados** (nada de segredo em `game_state`)
+- `game_state('detetive', 'YYYY-MM-DD')`: papéis, se armou (ids das fotos), nº de pistas, se palpitou, veredito, discordância, revisão. Tudo derivado por `engine.ts` junto com o relógio, então os dois celulares chegam à mesma conclusão.
+- `secrets('detetive', '<dia>')`: o segredo do Culpado (com `revealAfter` = 22h) e o palpite do Detetive; os dois enviados = revelado. Fotos `secret` na mesma chave. Cada pista é um segredo separado `<dia>-p1|p2|p3` (o Culpado deixa o valor ao armar; o pedido do Detetive é o segundo envio, que revela só aquela pista).
+- Fechamento preguiçoso e idempotente (`acoes.ts: concluirDia`): quem abrir o app primeiro grava Carinhos, partida e Álbum com ids determinísticos; o outro aparelho repete sem duplicar.
+
+**Decisões onde o plano era omisso**: um "não acertou" vira definitivo se o Detetive concordar ou depois de 12 h; julgamentos atrasados de dias anteriores aparecem como pendência no Início e no jogo; só o "não acertou" pode ser contestado; o dia só "pontua" depois de revelado (o Álbum só ganha o item quando o segredo foi revelado).
+
+Testes: `npx vitest run src/games/detetive` (regras de pontos, 20h/22h, alternância, revelação, julgamento, temporada, mensagens do Início) e `BASE_URL=http://localhost:5201/ node e2e/detetive.mjs` (dia completo, 22h sem palpite, folga, discordância, 3 pistas, pendência, banner de fim de mês, virada de mês).
